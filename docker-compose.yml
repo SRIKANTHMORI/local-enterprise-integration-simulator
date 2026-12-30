@@ -1,0 +1,100 @@
+
+services:
+  webmethods:
+    build: .
+    container_name: mock-webmethods
+    command: uvicorn simulators.webmethods.app:app --host 0.0.0.0 --port 8001
+    ports:
+      - "127.0.0.1:8001:8001"
+    restart: unless-stopped
+    networks:
+      - enterprise-network
+
+  ibm-mq:
+    build: .
+    container_name: mock-ibm-mq
+    command: uvicorn simulators.ibm_mq.app:app --host 0.0.0.0 --port 8002
+    ports:
+      - "127.0.0.1:8002:8002"
+    restart: unless-stopped
+    networks:
+      - enterprise-network
+
+  rest-api:
+    build: .
+    container_name: mock-rest-api
+    command: uvicorn simulators.rest_api.app:app --host 0.0.0.0 --port 8003
+    ports:
+      - "127.0.0.1:8003:8003"
+    restart: unless-stopped
+    networks:
+      - enterprise-network
+
+  log-service:
+    build: .
+    container_name: mock-log-service
+    command: uvicorn simulators.log_service.app:app --host 0.0.0.0 --port 8004
+    volumes:
+      - ./data/logs:/app/data/logs
+    restart: unless-stopped
+    networks:
+      - enterprise-network
+
+  transaction:
+    build: .
+    container_name: mock-transaction
+    command: uvicorn simulators.transaction.app:app --host 0.0.0.0 --port 8005
+    environment:
+      REST_URL: http://rest-api:8003
+      WEBMETHODS_URL: http://webmethods:8001
+      MQ_URL: http://ibm-mq:8002
+      LOG_URL: http://log-service:8004
+    ports:
+      - "127.0.0.1:8005:8005"
+    depends_on:
+      - webmethods
+      - ibm-mq
+      - rest-api
+      - log-service
+    restart: unless-stopped
+    networks:
+      - enterprise-network
+      
+  ai-diagnosis:
+    build: .
+    container_name: ai-diagnosis
+    command: uvicorn simulators.ai_diagnosis.app:app --host 0.0.0.0 --port 8006
+    environment:
+      LOG_URL: http://log-service:8004
+      WEBMETHODS_URL: http://webmethods:8001
+      MQ_URL: http://ibm-mq:8002
+      OLLAMA_URL: http://172.25.105.141:11434
+      OLLAMA_MODEL: qwen2.5:1.5b
+    ports:
+      - "127.0.0.1:8006:8006"
+    depends_on:
+      - log-service
+      - webmethods
+      - ibm-mq
+    restart: unless-stopped
+    networks:
+      - enterprise-network
+  dashboard:
+    build: .
+    container_name: enterprise-dashboard
+    command: uvicorn dashboard.app:app --host 0.0.0.0 --port 8007
+    ports:
+      - "127.0.0.1:8007:8007"
+    depends_on:
+      - webmethods
+      - ibm-mq
+      - rest-api
+      - log-service
+      - ai-diagnosis
+    restart: unless-stopped
+    networks:
+      - enterprise-network      
+networks:
+  enterprise-network:
+    driver: bridge
+
